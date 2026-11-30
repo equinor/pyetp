@@ -236,6 +236,8 @@ class RDDMSClient:
         owners: list[str] | None = None,
         viewers: list[str] | None = None,
         ignore_if_exists: bool = False,
+        custom_data: Mapping[str, bool | int | float | str | Sequence[str]]
+        | None = None,
     ) -> None:
         """
         Method creating a new dataspace on the ETP server. This function is
@@ -265,6 +267,14 @@ class RDDMSClient:
             code `5` (`EINVALID_ARGUMENT`). This error occurs if the dataspace
             already exists on the server. Otherwise, all errors are raised.
             Default is `False`.
+        custom_data
+            A key-value mapping for custom data that can be put on the ETP
+            dataspace. We currently only support values that can be converted
+            to ETP types `bool`, `int`, `long`, `float`, `double`, `string` and
+            `arrayOfString`. If an ACL (`"legaltags"`,
+            `"otherRelevantDataCountries"`, `"owners"` or `"viewers"`) occurs
+            in both `custom_data` and as one of the keyword arguments, the
+            keyword argument one is used. Default is `None`.
         """
         dataspace_uri = DataspaceURI.from_any_etp_uri(dataspace_uri)
 
@@ -277,6 +287,8 @@ class RDDMSClient:
             return {acl_key: DataValue(item=ArrayOfString(values=acl))}
 
         custom_data = {
+            # TODO: Parse `custom_data`
+            **custom_data,
             **acl_parsing("legaltags", legal_tags),
             **acl_parsing("otherRelevantDataCountries", other_relevant_data_countries),
             **acl_parsing("owners", owners),
