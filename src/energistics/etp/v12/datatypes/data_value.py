@@ -1,5 +1,10 @@
+import logging
+import math
 import typing
+from collections.abc import Sequence
 
+import numpy as np
+import numpy.typing as npt
 import pydantic
 
 import energistics.base
@@ -64,6 +69,34 @@ def validate_item(item: typing.Any) -> typing.Any:
     return item
 
 
+ItemFromPythonType: typing.TypeAlias = (
+    None  # null
+    | bool  # boolean
+    | int  # int and long
+    | float  # float and double
+    | str  # string
+    | bytes  # bytes
+    # ArrayOfBoolean and ArrayOfNullableBoolean
+    | Sequence[bool | None]
+    | npt.NDArray[np.bool_]
+    | np.ma.MaskedArray[tuple[int], np.dtype[np.bool_]]
+    # ArrayOfInt, ArrayOfLong, ArrayOfNullableInt and ArrayOfNullableLong
+    | Sequence[int | None]
+    | npt.NDArray[np.int32 | np.int64]
+    | np.ma.MaskedArray[tuple[int], np.dtype[np.int32 | np.int64]]
+    # ArrayOfFloat and ArrayOfDouble
+    | Sequence[float]
+    | npt.NDArray[np.float32 | np.float64]
+    | Sequence[str]  # ArrayOfString
+    | Sequence[bytes]  # ArrayOfBytes
+    # ETP array types
+    | ETPExtendedArrayType
+)
+
+
+logger = logging.getLogger(__name__)
+
+
 @energistics.base.add_avro_metadata
 class DataValue(energistics.base.ETPBaseModel):
     _avro_schema: typing.ClassVar[energistics.base.AvroSchemaType] = {
@@ -117,3 +150,116 @@ class DataValue(energistics.base.ETPBaseModel):
         pydantic.BeforeValidator(validate_item),
         pydantic.PlainSerializer(serialize_item),
     ]
+
+    @classmethod
+    def from_python(cls, item: ItemFromPythonType) -> typing.Self:
+        if isinstance(
+            item, None | bool | int | float | str | bytes | ETPExtendedArrayType
+        ):
+            return cls(item=item)
+
+        if isinstance(item, np.ndarray):
+            match item.dtype:
+                case np.bool_:
+                    return cls(item=ArrayOfBoolean(values=item))
+                case np.int32:
+                    return cls(item=ArrayOfInt(values=item))
+                case np.int64:
+                    return cls(item=ArrayOfLong(values=item))
+                case np.float32:
+                    return cls(item=ArrayOfFloat(values=item))
+                case np.float64:
+                    return cls(item=ArrayOfDouble(values=item))
+
+            if item.dtype == np.dtype(object):
+                raise NotImplementedError(
+                    f"Numpy dtype '{item.dtype}' is not supported as a direct ETP "
+                    "array type. If it contains 'None', consider using a masked "
+                    "array instead."
+                )
+
+            raise NotImplementedError(
+                f"Numpy dtype '{item.dtype}' does not have a matching ETP array type."
+            )
+
+        if isinstance(item, np.ma.MaskedArray):
+            match item.dtype:
+                case np.bool_:
+                    return cls(item=ArrayOfNullableBoolean(values=item))
+                case np.int32:
+                    return cls(item=ArrayOfNullableInt(values=item))
+                case np.int64:
+                    return cls(item=ArrayOfNullableLong(values=item))
+
+            raise NotImplementedError(
+                f"Numpy dtype '{item.dtype}' in a masked array does not have a "
+                "matching nullable ETP array type."
+            )
+
+        # These next checks will potentially iterate through all elements of
+        # the lists several times. If the lists are very long, this can get
+        # time-consuming. The assumption is that any lists being passed in are
+        # for a short number of values, e.g., a list of strings for the custom
+        # data in dataspaces. For large arrays use NumPy instead, or manually
+        # choose the right ETP array type.
+        if len(item) >= 1_000_000:
+            logger.warning(
+                "Item passed to `DataValue` is a very large Python Sequence "
+                "(>= 1_000_000 elements). This will make it slow to determine the "
+                "right ETP array type (manual instance-check of each element). "
+                "Consider converting the array to the relevant NumPy or masked NumPy "
+                "array. Or to the correct ETP array type directly."
+            )
+
+        # Get a set of all the types used in the `item`-argument. This limits
+        # the number of times we need to iterate through the sequence of
+        # elements in 'item'.
+        type_set = {type(x) for x in item}
+
+        if all(x is bool for x in type_set):
+            return cls(item=ArrayOfBoolean(values=item))
+
+        if all(x is type(None) or x is bool for x in type_set):
+            return cls(item=ArrayOfNullableBoolean(values=item))
+
+        if all(x is int for x in type_set) and all(
+            np.iinfo(np.int32).min <= x <= np.iinfo(np.int32).max
+            for x in typing.cast(Sequence[int], item)
+        ):
+            return cls(item=ArrayOfInt(values=item))
+
+        if all(x is type(None) or x is int for x in type_set) and all(
+            np.iinfo(np.int32).min <= x <= np.iinfo(np.int32).max
+            if x is not None
+            else True
+            for x in typing.cast(Sequence[int | None], item)
+        ):
+            return cls(item=ArrayOfNullableInt(values=item))
+
+        if all(x is int for x in type_set):
+            return cls(item=ArrayOfLong(values=item))
+
+        if all(x is type(None) or x is int for x in type_set):
+            return cls(item=ArrayOfNullableLong(values=item))
+
+        if all(x is str for x in type_set):
+            return cls(item=ArrayOfString(values=item))
+
+        if all(x is bytes for x in type_set):
+            return cls(item=ArrayOfBytes(values=item))
+
+        # NOTE: We do not handle a Python Sequence of NumPy-types.
+        if all(x is float for x in type_set):
+            if all(
+                np.finfo(np.float32).min <= x <= np.finfo(np.float32).max
+                if not math.isnan(x)
+                else True
+                for x in typing.cast(Sequence[float], item)
+            ):
+                return cls(item=ArrayOfFloat(values=item))
+            return cls(item=ArrayOfDouble(values=item))
+
+        raise NotImplementedError(
+            f"No conversion from the provided item types '{type_set}' to an ETP type "
+            "in 'DataValue'."
+        )

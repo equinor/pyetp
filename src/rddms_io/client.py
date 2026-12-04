@@ -20,7 +20,7 @@ from energistics.array_mapping import (
     get_logical_and_transport_array_types,
 )
 from energistics.base import ETPBaseProtocolModel
-from energistics.etp.v12.datatypes import ArrayOfString, DataValue, Uuid
+from energistics.etp.v12.datatypes import DataValue, Uuid
 from energistics.etp.v12.datatypes.data_array_types import (
     DataArray,
     DataArrayIdentifier,
@@ -30,6 +30,7 @@ from energistics.etp.v12.datatypes.data_array_types import (
     PutDataSubarraysType,
     PutUninitializedDataArrayType,
 )
+from energistics.etp.v12.datatypes.data_value import ItemFromPythonType
 from energistics.etp.v12.datatypes.object import (
     ContextInfo,
     ContextScopeKind,
@@ -236,8 +237,7 @@ class RDDMSClient:
         owners: list[str] | None = None,
         viewers: list[str] | None = None,
         ignore_if_exists: bool = False,
-        custom_data: Mapping[str, bool | int | float | str | Sequence[str]]
-        | None = None,
+        custom_metadata: Mapping[str, ItemFromPythonType] | None = None,
     ) -> None:
         """
         Method creating a new dataspace on the ETP server. This function is
@@ -267,13 +267,11 @@ class RDDMSClient:
             code `5` (`EINVALID_ARGUMENT`). This error occurs if the dataspace
             already exists on the server. Otherwise, all errors are raised.
             Default is `False`.
-        custom_data
-            A key-value mapping for custom data that can be put on the ETP
-            dataspace. We currently only support values that can be converted
-            to ETP types `bool`, `int`, `long`, `float`, `double`, `string` and
-            `arrayOfString`. If an ACL (`"legaltags"`,
+        custom_metadata
+            A key-value mapping for custom metadata that can be put on the ETP
+            dataspace. If an ACL (`"legaltags"`,
             `"otherRelevantDataCountries"`, `"owners"` or `"viewers"`) occurs
-            in both `custom_data` and as one of the keyword arguments, the
+            in both `custom_metadata` and as one of the keyword arguments, the
             keyword argument one is used. Default is `None`.
         """
         dataspace_uri = DataspaceURI.from_any_etp_uri(dataspace_uri)
@@ -281,18 +279,24 @@ class RDDMSClient:
         # A UTC timestamp in microseconds.
         now = int(datetime.datetime.now(tz=datetime.UTC).timestamp() * 1e6)
 
-        def acl_parsing(acl_key: str, acl: list[str] | None) -> dict[str, DataValue]:
-            if not acl:
-                return {}
-            return {acl_key: DataValue(item=ArrayOfString(values=acl))}
+        custom_metadata = custom_metadata or {}
+        custom_metadata = {
+            **custom_metadata,
+            # Ensure that we overwrite any repeated ACLs in the
+            # `custom_metadata`-mapping.
+            **({} if legal_tags is None else {"legaltags": legal_tags}),
+            **(
+                {}
+                if other_relevant_data_countries is None
+                else {"otherRelevantDataCountries": other_relevant_data_countries}
+            ),
+            **({} if owners is None else {"owners": owners}),
+            **({} if viewers is None else {"viewers": viewers}),
+        }
 
+        # Convert metadata values to `etp.energistics.etp.v12.datatypes.DataValue`-objects.
         custom_data = {
-            # TODO: Parse `custom_data`
-            **custom_data,
-            **acl_parsing("legaltags", legal_tags),
-            **acl_parsing("otherRelevantDataCountries", other_relevant_data_countries),
-            **acl_parsing("owners", owners),
-            **acl_parsing("viewers", viewers),
+            k: DataValue.from_python(item=v) for k, v in custom_metadata.items()
         }
 
         try:
