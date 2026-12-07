@@ -237,7 +237,7 @@ class RDDMSClient:
         owners: list[str] | None = None,
         viewers: list[str] | None = None,
         ignore_if_exists: bool = False,
-        custom_metadata: Mapping[str, ItemFromPythonType] | None = None,
+        custom_data: Mapping[str, DataValue | ItemFromPythonType] | None = None,
     ) -> None:
         """
         Method creating a new dataspace on the ETP server. This function is
@@ -267,11 +267,11 @@ class RDDMSClient:
             code `5` (`EINVALID_ARGUMENT`). This error occurs if the dataspace
             already exists on the server. Otherwise, all errors are raised.
             Default is `False`.
-        custom_metadata
-            A key-value mapping for custom metadata that can be put on the ETP
+        custom_data
+            A key-value mapping for custom data that can be put on the ETP
             dataspace. If an ACL (`"legaltags"`,
             `"otherRelevantDataCountries"`, `"owners"` or `"viewers"`) occurs
-            in both `custom_metadata` and as one of the keyword arguments, the
+            in both `custom_data` and as one of the keyword arguments, the
             keyword argument one is used. Default is `None`.
         """
         dataspace_uri = DataspaceURI.from_any_etp_uri(dataspace_uri)
@@ -279,11 +279,11 @@ class RDDMSClient:
         # A UTC timestamp in microseconds.
         now = int(datetime.datetime.now(tz=datetime.UTC).timestamp() * 1e6)
 
-        custom_metadata = custom_metadata or {}
-        custom_metadata = {
-            **custom_metadata,
+        custom_data = custom_data or {}
+        custom_data = {
+            **custom_data,
             # Ensure that we overwrite any repeated ACLs in the
-            # `custom_metadata`-mapping.
+            # `custom_data`-mapping.
             **({} if legal_tags is None else {"legaltags": legal_tags}),
             **(
                 {}
@@ -296,7 +296,8 @@ class RDDMSClient:
 
         # Convert metadata values to `etp.energistics.etp.v12.datatypes.DataValue`-objects.
         custom_data = {
-            k: DataValue.from_python(item=v) for k, v in custom_metadata.items()
+            k: DataValue.from_python(item=v) if not isinstance(v, DataValue) else v
+            for k, v in custom_data.items()
         }
 
         try:
