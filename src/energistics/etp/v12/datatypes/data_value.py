@@ -232,16 +232,17 @@ class DataValue(energistics.base.ETPBaseModel):
         if all(x is type(None) or x is bool for x in type_set):
             return cls(item=ArrayOfNullableBoolean(values=item))
 
+        i32_info = np.iinfo(np.int32)
+        I32_MIN = i32_info.min
+        I32_MAX = i32_info.max
+
         if all(x is int for x in type_set) and all(
-            np.iinfo(np.int32).min <= x <= np.iinfo(np.int32).max
-            for x in typing.cast(Sequence[int], item)
+            I32_MIN <= x <= I32_MAX for x in typing.cast(Sequence[int], item)
         ):
             return cls(item=ArrayOfInt(values=item))
 
         if all(x is type(None) or x is int for x in type_set) and all(
-            np.iinfo(np.int32).min <= x <= np.iinfo(np.int32).max
-            if x is not None
-            else True
+            x is None or I32_MIN <= x <= I32_MAX
             for x in typing.cast(Sequence[int | None], item)
         ):
             return cls(item=ArrayOfNullableInt(values=item))
@@ -258,12 +259,14 @@ class DataValue(energistics.base.ETPBaseModel):
         if all(x is bytes for x in type_set):
             return cls(item=ArrayOfBytes(values=item))
 
+        f32_info = np.finfo(np.float32)
+        F32_MIN = float(f32_info.min)
+        F32_MAX = float(f32_info.max)
+
         # NOTE: We do not handle a Python Sequence of NumPy-types.
         if all(x is float for x in type_set):
             if all(
-                np.finfo(np.float32).min <= x <= np.finfo(np.float32).max
-                if not math.isnan(x)
-                else True
+                not math.isfinite(x) or F32_MIN <= x <= F32_MAX
                 for x in typing.cast(Sequence[float], item)
             ):
                 return cls(item=ArrayOfFloat(values=item))
