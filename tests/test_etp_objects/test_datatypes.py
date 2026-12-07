@@ -154,7 +154,13 @@ def test_data_value(item: ItemType) -> None:
     ):
         assert isinstance(ret_dv.item, ETPArrayType)
         assert isinstance(dv.item, ETPArrayType)
-        np.testing.assert_equal(ret_dv.item.values, dv.item.values)
+        if isinstance(ret_dv.item.values, np.ma.MaskedArray):
+            ret_arr = ret_dv.item.values
+            arr = dv.item.values
+            np.testing.assert_equal(ret_arr.data, arr.data)
+            np.testing.assert_equal(ret_arr.mask, arr.mask)
+        else:
+            np.testing.assert_equal(ret_dv.item.values, dv.item.values)
     elif isinstance(dv.item, AnySparseArray):
         assert isinstance(dv.item, AnySparseArray)
         assert isinstance(ret_dv.item, AnySparseArray)
