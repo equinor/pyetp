@@ -1,6 +1,7 @@
 import datetime
 import logging
 import random
+import typing
 import uuid
 
 import numpy as np
@@ -176,8 +177,8 @@ def test_data_value(item: ItemType) -> None:
         assert isinstance(ret_dv.item, ETPArrayType)
         assert isinstance(dv.item, ETPArrayType)
         if isinstance(ret_dv.item.values, np.ma.MaskedArray):
-            ret_arr = ret_dv.item.values
-            arr = dv.item.values
+            ret_arr = typing.cast(np.ma.MaskedArray, ret_dv.item.values)
+            arr = typing.cast(np.ma.MaskedArray, dv.item.values)
             np.testing.assert_equal(ret_arr.data, arr.data)
             np.testing.assert_equal(ret_arr.mask, arr.mask)
         else:
