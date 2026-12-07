@@ -187,6 +187,14 @@ class DataValue(energistics.base.ETPBaseModel):
                 case np.float64:
                     return cls(item=ArrayOfDouble(values=item))
 
+            # Catch the variable length types `np.bytes_` and `np.str_` using
+            # `np.issubdtype`.
+            if np.issubdtype(item.dtype, np.bytes_):
+                return cls(item=ArrayOfBytes(values=item))
+
+            if np.issubdtype(item.dtype, np.str_):
+                return cls(item=ArrayOfString(values=item))
+
             if item.dtype == np.dtype(object):
                 raise NotImplementedError(
                     f"Numpy dtype '{item.dtype}' is not supported as a direct ETP "
