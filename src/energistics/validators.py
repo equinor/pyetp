@@ -11,12 +11,14 @@ def get_array_validator(dtype: npt.DTypeLike) -> Callable[[typing.Any], typing.A
     def validate_array(values: typing.Any) -> typing.Any:
         if isinstance(values, np.ndarray):
             if values.dtype != dtype:
-                # TODO: Consider just coercing to the right dtype.
-                raise ValueError(
-                    f"Got array with dtype '{values.dtype}', expected a dtype of "
-                    f"'{dtype}'"
-                )
-            varr = values
+                if not np.issubdtype(values.dtype, dtype):
+                    raise ValueError(
+                        f"Got array with dtype '{values.dtype}', expected a dtype of "
+                        f"'{dtype}'"
+                    )
+                varr = values
+            else:
+                varr = values
         else:
             varr = np.array(values, dtype=dtype)
 
