@@ -5,6 +5,7 @@ import numpy.typing as npt
 import pytest
 
 import resqml_objects.v201 as ro
+from energistics.etp.v12.datatypes import ArrayOfString
 from pyetp.errors import ETPTransactionFailure
 from rddms_io.sync_client import RDDMSClientSync
 from resqml_objects.surface_helpers import RegularGridParameters
@@ -88,10 +89,21 @@ def test_upload_and_download_surface() -> None:
     rddms_client = RDDMSClientSync(uri=etp_server_url)
 
     dataspace_path = "rddms-io-sync/test-upload-and-download-surface"
+    legal_tags = ["foo"]
+    custom_data = {"bar": "baz"}
 
-    rddms_client.create_dataspace(dataspace_path, ignore_if_exists=True)
+    rddms_client.create_dataspace(
+        dataspace_path,
+        legal_tags=legal_tags,
+        custom_data=custom_data,
+        ignore_if_exists=True,
+    )
     dataspaces = rddms_client.list_dataspaces()
-    assert dataspace_path in [d.path for d in dataspaces]
+    dataspace = next(filter(lambda d: d.path == dataspace_path, dataspaces))
+    assert isinstance(dataspace.custom_data["legaltags"].item, ArrayOfString)
+    assert legal_tags == dataspace.custom_data["legaltags"].item.values.tolist()
+    assert isinstance(dataspace.custom_data["bar"].item, str)
+    assert custom_data["bar"] == dataspace.custom_data["bar"].item
 
     epc_uri, crs_uri, gri_uri = rddms_client.upload_model(
         dataspace_uri=dataspace_path,

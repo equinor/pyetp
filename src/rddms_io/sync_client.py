@@ -12,6 +12,7 @@ import resqml_objects.v201 as ro
 from energistics.etp.v12.datatypes.data_array_types import (
     DataArrayMetadata,
 )
+from energistics.etp.v12.datatypes.data_value import DataValue, ItemFromPythonType
 from energistics.etp.v12.datatypes.object import (
     Dataspace,
     Resource,
@@ -129,6 +130,7 @@ class RDDMSClientSync:
         owners: list[str] | None = None,
         viewers: list[str] | None = None,
         ignore_if_exists: bool = False,
+        custom_data: Mapping[str, DataValue | ItemFromPythonType] | None = None,
     ) -> None:
         """
         Method creating a new dataspace on the ETP server. This function is
@@ -158,6 +160,12 @@ class RDDMSClientSync:
             code `5` (`EINVALID_ARGUMENT`). This error occurs if the dataspace
             already exists on the server. Otherwise, all errors are raised.
             Default is `False`.
+        custom_data
+            A key-value mapping for custom data that can be put on the ETP
+            dataspace. If an ACL (`"legaltags"`,
+            `"otherRelevantDataCountries"`, `"owners"` or `"viewers"`) occurs
+            in both `custom_data` and as one of the keyword arguments, the
+            keyword argument one is used. Default is `None`.
 
         See Also
         --------
@@ -174,6 +182,7 @@ class RDDMSClientSync:
                     owners=owners,
                     viewers=viewers,
                     ignore_if_exists=ignore_if_exists,
+                    custom_data=custom_data,
                 )
 
         return run_coroutine_sync(create_dataspace())
