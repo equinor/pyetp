@@ -158,6 +158,22 @@ class DataValue(energistics.base.ETPBaseModel):
         ):
             return cls(item=item)
 
+        # We check if `item` is a `MaskedArray` first as a masked array is also
+        # an instance of a `np.ndarray`.
+        if isinstance(item, np.ma.MaskedArray):
+            match item.dtype:
+                case np.bool_:
+                    return cls(item=ArrayOfNullableBoolean(values=item))
+                case np.int32:
+                    return cls(item=ArrayOfNullableInt(values=item))
+                case np.int64:
+                    return cls(item=ArrayOfNullableLong(values=item))
+
+            raise NotImplementedError(
+                f"Numpy dtype '{item.dtype}' in a masked array does not have a "
+                "matching nullable ETP array type."
+            )
+
         if isinstance(item, np.ndarray):
             match item.dtype:
                 case np.bool_:
@@ -180,20 +196,6 @@ class DataValue(energistics.base.ETPBaseModel):
 
             raise NotImplementedError(
                 f"Numpy dtype '{item.dtype}' does not have a matching ETP array type."
-            )
-
-        if isinstance(item, np.ma.MaskedArray):
-            match item.dtype:
-                case np.bool_:
-                    return cls(item=ArrayOfNullableBoolean(values=item))
-                case np.int32:
-                    return cls(item=ArrayOfNullableInt(values=item))
-                case np.int64:
-                    return cls(item=ArrayOfNullableLong(values=item))
-
-            raise NotImplementedError(
-                f"Numpy dtype '{item.dtype}' in a masked array does not have a "
-                "matching nullable ETP array type."
             )
 
         # These next checks will potentially iterate through all elements of
