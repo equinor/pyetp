@@ -80,8 +80,29 @@ def test_etp_array_types(
         ArrayOfInt(values=[1, -5, 102, 2**29 + 11]),
         ArrayOfLong(values=[2**54 - 1023, -(2**36) + 985, 1, -2]),
         ArrayOfNullableBoolean(values=[True, None, True, False, None]),
+        ArrayOfNullableBoolean(
+            values=np.ma.MaskedArray(
+                [True, False, True, False, False],
+                mask=[False, True, False, False, True],
+                dtype=np.bool_,
+            )
+        ),
         ArrayOfNullableInt(values=[1, -5, -23, None, 2**13 - 27]),
+        ArrayOfNullableInt(
+            values=np.ma.MaskedArray(
+                [1, -5, -23, 0, 2**13 - 27],
+                mask=[False, False, False, True, False],
+                dtype=np.int32,
+            )
+        ),
         ArrayOfNullableLong(values=[2**34 - 23987, -12378596238, None]),
+        ArrayOfNullableLong(
+            values=np.ma.MaskedArray(
+                [2**34 - 23987, -12378596238, 0],
+                mask=[False, False, True],
+                dtype=np.int64,
+            )
+        ),
         ArrayOfString(values=["Hello", "goodbye"]),
         b"foobarbytes",
         AnySparseArray(
