@@ -1,6 +1,7 @@
 import asyncio
 import collections
 import collections.abc
+import math
 import pathlib
 
 import numpy as np
@@ -9,6 +10,7 @@ import pytest
 
 import resqml_objects.v201 as ro
 from energistics.array_mapping import TransportArrayTypeMapping
+from energistics.etp.v12.datatypes import ArrayOfInt, ArrayOfString
 from energistics.uris import DataspaceURI
 from pyetp.client import ETPError
 from pyetp.errors import ETPTransactionFailure
@@ -250,6 +252,73 @@ async def test_create_and_delete_dataspaces() -> None:
 
         await rddms_client.delete_dataspace(ds_1)
         await rddms_client.delete_dataspace(ds_2)
+
+
+@skip_decorator
+@pytest.mark.asyncio
+async def test_dataspace_custom_data() -> None:
+    async with rddms_connect(uri=etp_server_url) as rddms_client:
+        ds_path = "rddms-io/test-dataspace-custom-data"
+        legal_tags = ["foo"]
+        other_relevant_data_countries = ["bar"]
+        custom_data: dict[str, list[str] | bytes | float | npt.NDArray[np.int32]] = {
+            "owners": ["baz"],
+            "viewers": ["bor"],
+            "legaltags": ["foobar"],
+            "someOtherData": ["hello", "there"],
+            "someBytes": b"foobytes",
+            "nan": math.nan,
+            "negativeInf": -math.inf,
+            "someNumbers": np.arange(10).astype(np.int32),
+        }
+
+        await rddms_client.create_dataspace(
+            ds_path,
+            legal_tags=legal_tags,
+            other_relevant_data_countries=other_relevant_data_countries,
+            custom_data=custom_data,
+            ignore_if_exists=True,
+        )
+
+        dataspaces = await rddms_client.list_dataspaces()
+        dataspace = next(filter(lambda d: d.path == ds_path, dataspaces))
+
+        assert isinstance(dataspace.custom_data["legaltags"].item, ArrayOfString)
+        assert dataspace.custom_data["legaltags"].item.values.tolist() == legal_tags
+        assert isinstance(
+            dataspace.custom_data["otherRelevantDataCountries"].item, ArrayOfString
+        )
+        assert (
+            dataspace.custom_data["otherRelevantDataCountries"].item.values.tolist()
+            == other_relevant_data_countries
+        )
+        assert isinstance(dataspace.custom_data["owners"].item, ArrayOfString)
+        assert (
+            dataspace.custom_data["owners"].item.values.tolist()
+            == custom_data["owners"]
+        )
+        assert isinstance(dataspace.custom_data["viewers"].item, ArrayOfString)
+        assert (
+            dataspace.custom_data["viewers"].item.values.tolist()
+            == custom_data["viewers"]
+        )
+        assert isinstance(dataspace.custom_data["someOtherData"].item, ArrayOfString)
+        assert (
+            dataspace.custom_data["someOtherData"].item.values.tolist()
+            == custom_data["someOtherData"]
+        )
+        assert isinstance(dataspace.custom_data["someBytes"].item, bytes)
+        assert dataspace.custom_data["someBytes"].item == custom_data["someBytes"]
+        assert isinstance(dataspace.custom_data["nan"].item, float)
+        assert math.isnan(dataspace.custom_data["nan"].item)
+        assert isinstance(dataspace.custom_data["negativeInf"].item, float)
+        assert math.isinf(dataspace.custom_data["negativeInf"].item)
+        assert isinstance(dataspace.custom_data["someNumbers"].item, ArrayOfInt)
+        np.testing.assert_equal(
+            dataspace.custom_data["someNumbers"].item.values, custom_data["someNumbers"]
+        )
+
+        await rddms_client.delete_dataspace(ds_path)
 
 
 @skip_decorator

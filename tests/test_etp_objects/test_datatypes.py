@@ -1,6 +1,8 @@
 import datetime
 import logging
+import math
 import random
+import typing
 import uuid
 
 import numpy as np
@@ -31,6 +33,7 @@ from energistics.etp.v12.datatypes import (
     Version,
 )
 from energistics.etp.v12.datatypes.data_value import (
+    ItemFromPythonType,
     ItemType,
 )
 from energistics.etp.v12.datatypes.message_header import MessageHeaderFlags
@@ -80,8 +83,29 @@ def test_etp_array_types(
         ArrayOfInt(values=[1, -5, 102, 2**29 + 11]),
         ArrayOfLong(values=[2**54 - 1023, -(2**36) + 985, 1, -2]),
         ArrayOfNullableBoolean(values=[True, None, True, False, None]),
+        ArrayOfNullableBoolean(
+            values=np.ma.MaskedArray(
+                [True, False, True, False, False],
+                mask=[False, True, False, False, True],
+                dtype=np.bool_,
+            )
+        ),
         ArrayOfNullableInt(values=[1, -5, -23, None, 2**13 - 27]),
+        ArrayOfNullableInt(
+            values=np.ma.MaskedArray(
+                [1, -5, -23, 0, 2**13 - 27],
+                mask=[False, False, False, True, False],
+                dtype=np.int32,
+            )
+        ),
         ArrayOfNullableLong(values=[2**34 - 23987, -12378596238, None]),
+        ArrayOfNullableLong(
+            values=np.ma.MaskedArray(
+                [2**34 - 23987, -12378596238, 0],
+                mask=[False, False, True],
+                dtype=np.int64,
+            )
+        ),
         ArrayOfString(values=["Hello", "goodbye"]),
         b"foobarbytes",
         AnySparseArray(
@@ -154,7 +178,13 @@ def test_data_value(item: ItemType) -> None:
     ):
         assert isinstance(ret_dv.item, ETPArrayType)
         assert isinstance(dv.item, ETPArrayType)
-        np.testing.assert_equal(ret_dv.item.values, dv.item.values)
+        if isinstance(ret_dv.item.values, np.ma.MaskedArray):
+            ret_arr = typing.cast(np.ma.MaskedArray, ret_dv.item.values)
+            arr = typing.cast(np.ma.MaskedArray, dv.item.values)
+            np.testing.assert_equal(ret_arr.data, arr.data)
+            np.testing.assert_equal(ret_arr.mask, arr.mask)
+        else:
+            np.testing.assert_equal(ret_dv.item.values, dv.item.values)
     elif isinstance(dv.item, AnySparseArray):
         assert isinstance(dv.item, AnySparseArray)
         assert isinstance(ret_dv.item, AnySparseArray)
@@ -169,6 +199,158 @@ def test_data_value(item: ItemType) -> None:
                 np.testing.assert_equal(ret_s.slice.item.values, s.slice.item.values)
     else:
         assert dv.item == ret_dv.item
+
+
+@pytest.mark.parametrize(
+    "type_item",
+    [
+        (type(None), None),
+        (bool, True),
+        (int, random.randint(a=-(2**31), b=(2**31 - 1))),
+        (int, random.randint(a=-(2**63), b=(2**63 - 1))),
+        (float, (random.random() - 0.5) * 2e15),
+        (float, (random.random() - 0.5) * 2e53),
+        (float, math.nan),
+        (float, -math.inf),
+        (str, "foobar string"),
+        (ArrayOfBoolean, [True, True, False]),
+        (ArrayOfBoolean, np.array([True, True, False], dtype=np.bool_)),
+        (ArrayOfBytes, [b"\x00\x01\x04\xa4", b"\x76"]),
+        (ArrayOfBytes, np.array([b"\x00\x01\x04\xa4", b"\x76"], dtype=np.bytes_)),
+        (ArrayOfDouble, [1.238532134e102, -1.2384932e-50, -math.inf, math.nan]),
+        (
+            ArrayOfDouble,
+            np.array(
+                [1.238532134e102, -1.2384932e-50, -math.inf, math.nan], dtype=np.float64
+            ),
+        ),
+        (ArrayOfFloat, [1.18e8, 13458.19, -0.000013, math.inf, math.nan]),
+        (
+            ArrayOfFloat,
+            np.array(
+                [1.18e8, 13458.19, -0.000013, math.inf, math.nan], dtype=np.float32
+            ),
+        ),
+        (ArrayOfInt, [1, -5, 102, 2**29 + 11]),
+        (ArrayOfInt, np.array([1, -5, 102, 2**29 + 11], dtype=np.int32)),
+        (ArrayOfLong, [2**54 - 1023, -(2**36) + 985, 1, -2]),
+        (ArrayOfLong, np.array([2**54 - 1023, -(2**36) + 985, 1, -2], dtype=np.int64)),
+        (ArrayOfNullableBoolean, [True, None, True, False, None]),
+        (
+            ArrayOfNullableBoolean,
+            np.ma.MaskedArray(
+                [True, False, True, False, False],
+                mask=[False, True, False, False, True],
+                dtype=np.bool_,
+            ),
+        ),
+        (ArrayOfNullableInt, [1, -5, -23, None, 2**13 - 27]),
+        (
+            ArrayOfNullableInt,
+            np.ma.MaskedArray(
+                [1, -5, -23, 0, 2**13 - 27],
+                mask=[False, False, False, True, False],
+                dtype=np.int32,
+            ),
+        ),
+        (ArrayOfNullableLong, [2**34 - 23987, -12378596238, None]),
+        (
+            ArrayOfNullableLong,
+            np.ma.MaskedArray(
+                [2**34 - 23987, -12378596238, 0],
+                mask=[False, False, True],
+                dtype=np.int64,
+            ),
+        ),
+        (ArrayOfString, ["Hello", "goodbye"]),
+        (ArrayOfString, np.array(["Hello", "goodbye"], dtype=np.str_)),
+        (bytes, b"foobarbytes"),
+        (
+            AnySparseArray,
+            AnySparseArray(
+                slices=[
+                    AnySubarray(
+                        start=10,
+                        slice=AnyArray(item=ArrayOfDouble(values=np.random.random(10))),
+                    ),
+                    AnySubarray(
+                        start=23,
+                        slice=AnyArray(
+                            item=ArrayOfBoolean(
+                                values=[True, False, True, False, False]
+                            )
+                        ),
+                    ),
+                    AnySubarray(
+                        start=1,
+                        slice=AnyArray(
+                            item=ArrayOfInt(
+                                values=np.random.randint(
+                                    low=-10, high=10, size=20
+                                ).astype(np.int32)
+                            ),
+                        ),
+                    ),
+                    AnySubarray(
+                        start=-5,
+                        slice=AnyArray(
+                            item=ArrayOfLong(
+                                values=2**51
+                                * np.random.randint(
+                                    low=-10, high=10, size=20, dtype=np.int64
+                                )
+                            ),
+                        ),
+                    ),
+                    AnySubarray(
+                        start=523,
+                        slice=AnyArray(
+                            item=ArrayOfFloat(
+                                values=np.random.random(10).astype(np.float32)
+                            ),
+                        ),
+                    ),
+                    AnySubarray(
+                        start=0,
+                        slice=AnyArray(
+                            item=ArrayOfString(values=["foo", "bar", "baz", "hello"]),
+                        ),
+                    ),
+                    AnySubarray(
+                        start=0,
+                        slice=AnyArray(
+                            item=b"123adbnjkdsfhsd",
+                        ),
+                    ),
+                ],
+            ),
+        ),
+    ],
+)
+def test_data_value_from_python(type_item: tuple[type, ItemFromPythonType]) -> None:
+    dv_type, item = type_item
+    dv = DataValue.from_python(item)
+    ret_dv = avro_roundtrip(dv)
+
+    assert isinstance(ret_dv, DataValue)
+    assert type(ret_dv.item) is type(dv.item)
+    assert isinstance(dv.item, dv_type)
+
+    if dv_type is not AnySparseArray:
+        if dv_type in typing.get_args(ETPArrayType):
+            direct_arr = dv_type(values=item)
+            assert isinstance(dv.item, ETPArrayType)
+            if isinstance(dv.item.values, np.ma.MaskedArray):
+                arr = dv.item.values
+                np.testing.assert_equal(direct_arr.values.data, arr.data)
+                np.testing.assert_equal(direct_arr.values.mask, arr.mask)
+            else:
+                np.testing.assert_equal(direct_arr.values, dv.item.values)
+        else:
+            if type(item) is float and math.isnan(item):
+                assert type(dv.item) is float and math.isnan(dv.item)
+            else:
+                assert dv.item == item
 
 
 def test_supported_protocol() -> None:
