@@ -11,7 +11,7 @@ permissions: {}
 jobs:
   build:
     name: Build
-    uses: equinor/ops-actions/.github/workflows/mkdocs.yml@bbce47a916a8ebb8e0d3464e64d353ffcc91c2fa # v9.44.2
+    uses: equinor/ops-actions/.github/workflows/mkdocs.yml@c27f515e0c14fd87b41d29d04e8b4d9e8082e63a # v9.44.3
     permissions:
       contents: read # Required to checkout the repository
     with:
@@ -23,7 +23,7 @@ jobs:
     name: Deploy
     needs: build
     if: needs.build.outputs.artifact_uploaded == 'true'
-    uses: equinor/ops-actions/.github/workflows/github-pages.yml@bbce47a916a8ebb8e0d3464e64d353ffcc91c2fa # v9.44.2
+    uses: equinor/ops-actions/.github/workflows/github-pages.yml@c27f515e0c14fd87b41d29d04e8b4d9e8082e63a # v9.44.3
     permissions:
       id-token: write # Required to authenticate to GitHub Pages
       pages: write # Required to publish to GitHub Pages
