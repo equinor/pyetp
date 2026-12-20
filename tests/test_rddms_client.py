@@ -785,17 +785,17 @@ async def test_partial_deletion() -> None:
         )
 
         # Verify that the object has been deleted.
-        with pytest.raises(ETPError):
-            try:
-                await rddms_client.download_models(
-                    ml_uris=[epc_uri],
-                    download_arrays=False,
-                )
-            except ETPError as e:
-                # An ETP Error code of 11 corresponds to `ENOT_FOUND`.
-                assert e.code == 11
-                # Re-raise to trigger the test.
-                raise
+        with pytest.raises(ExceptionGroup) as exc_info:
+            await rddms_client.download_models(
+                ml_uris=[epc_uri],
+                download_arrays=False,
+            )
+
+        assert len(exc_info.value.exceptions) == 1
+        err = exc_info.value.exceptions[0]
+        assert isinstance(err, ETPError)
+        # An ETP Error code of 11 corresponds to `ENOT_FOUND`.
+        assert err.code == 11
 
         # Check that we can still download the array (both directly and via the
         # `download_models`-method), even if the `obj_EpcExternalPartReference`
